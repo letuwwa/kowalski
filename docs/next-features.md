@@ -35,9 +35,10 @@ Discuss additional protocols and active probes before adding them.
 
 ## 4. HTTP/HTTPS service identification
 
-Next planned scanning milestone; not implemented. Send a bounded HEAD request
-to selected open ports, collect response metadata and evidence, and establish
-verified TLS for HTTPS. Do not follow redirects or infer vulnerabilities.
+Standalone HTTP/HTTPS identifier implemented: bounded HEAD requests, response
+metadata and raw evidence, verified TLS, no redirects or vulnerability claims.
+It is not connected to normal scans yet. Next: integrate with orchestration,
+configuration, reports, CLI/API, and history in a separate milestone.
 See the [feature plan](http-service-identification.md) for behavior, limitations,
 implementation steps, and decisions to settle before coding.
 

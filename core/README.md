@@ -14,6 +14,9 @@ and `cli`. Typer and Rich are used by the CLI only.
 - `core.services.ssh.identify_ssh()`: receive-only SSH banner identification on selected
   open ports (default 22). Reuses pinned IPs and the TCP timeout/rate limit; probes
   run sequentially with at most 4 KiB read per connection.
+- `core.services.http.identify_http()`: standalone HTTP/HTTPS HEAD identification
+  against scoped, pinned IPv4 destinations, with verified TLS and a 16 KiB header
+  cap. Not yet connected to normal scans; see the [feature notes](../docs/http-service-identification.md).
 - `core.report.ScanReport`: UUID identity, UTC timestamps, evidence, and derived counts.
   `to_dict()` / `to_json()` produce JSON-compatible output; `to_record()` retains
   native UUID/datetime values for future SQLAlchemy Uuid/DateTime columns and

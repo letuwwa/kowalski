@@ -1,7 +1,41 @@
-# HTTP/HTTPS service identification — planned
+# HTTP/HTTPS service identification
 
-Status: documentation only. The current engine identifies SSH; HTTP/HTTPS probes
-are not implemented. Frontend CI is deferred for now.
+Status: a standalone identifier is implemented in `core/services/http.py`.
+It is not connected to ScannerService, CLI, API jobs, persistence, history, or the
+frontend yet. Normal scans still identify SSH only. Frontend CI remains deferred.
+
+## Standalone identifier
+
+Call `identify_http(ip_address, port, target=..., allowed_targets=(...),
+timeout=..., tls=False)` from async code. It sends one HEAD request to the scoped
+numeric IPv4 destination. Set `tls=True` for HTTPS. It performs no DNS resolution,
+redirect following, retry, credential submission, or body processing.
+
+It returns `HTTPServiceObservation`, a frozen extension of `ServiceObservation`,
+with the existing identification fields plus `http_status`, `http_location`, and
+`tls_established`. Its inherited `to_dict()` includes these fields. This result is
+not yet supported by the database reconstruction adapter; report integration and
+schema compatibility are a separate next step.
+
+The implementation enforces a 16 KiB response-header cap and one overall timeout
+for connection, TLS handshake, request, and response. Closing a connection has a
+separate bounded cleanup allowance of 0.2 seconds. Exact received header bytes,
+or partial evidence on failure, are base64 encoded. Bytes after the first header
+block are discarded. HTTP/1.0 and HTTP/1.1 final responses are supported; provisional
+1xx responses and obsolete folded headers are conservatively left unidentified.
+
+TLS uses system certificate trust and verifies the original target identity.
+An optional `ssl_context` can supply private CA trust, but must retain certificate
+and hostname verification. `tls_established` is null for plaintext, false before
+a verified TLS connection, and true after one (even if HTTP later fails).
+
+Each call makes at most one connection and closes it on completion or cancellation.
+The caller must bound concurrency/rate across calls and select already-open ports;
+those orchestration responsibilities are not part of this standalone function.
+
+Tests use loopback HTTP/TLS servers. TLS fixtures generate disposable certificates
+with `openssl`; those TLS tests skip if it is unavailable. Run:
+`uv run pytest tests/core/test_http_identification.py`.
 
 ## Purpose
 
@@ -10,7 +44,7 @@ HTTP is running, even on port 80 or 443. The next milestone will recognize web
 services from an actual HTTP response and retain the evidence in scan reports.
 This helps inventory web-facing services before later security checks.
 
-## Proposed behavior
+## Intended scan integration
 
 1. Run the existing TCP scan first. Probe only explicitly selected ports observed
    as open, using the same resolved IPv4 snapshot and rechecking destination scope.
@@ -29,7 +63,7 @@ This helps inventory web-facing services before later security checks.
 
 Suggested defaults are HTTP on 80/8080 and HTTPS on 443/8443, intersected with the
 user's TCP port selection. Allow alternate ports and disabling each probe type.
-Before implementation, settle option names, overlapping SSH/HTTP/HTTPS selections,
+Before integration, settle option names, overlapping SSH/HTTP/HTTPS selections,
 exact limits, and how the frontend exposes these options. Do not silently guess a
 protocol from a port number or add ports to a scan.
 
@@ -37,8 +71,8 @@ protocol from a port number or add ports to a scan.
 
 Use one overall timeout per probe covering connection, TLS, request, and response;
 bound received bytes and probe concurrency, respect the connection rate limit,
-and close resources on success, failure, and cancellation. A proposed header cap
-is 16 KiB. Preserve partial evidence on timeout or malformed responses.
+and close resources on success, failure, and cancellation. The standalone header
+cap is 16 KiB. Preserve partial evidence on timeout or malformed responses.
 
 Protocol recognition can have high confidence when supported by a valid response.
 The `Server` header is optional, self-reported, and may describe a proxy. It is not
@@ -53,8 +87,8 @@ fingerprinting, and CVE matching remain separate future features.
 
 ## Implementation plan for a later session
 
-- Add an independent async HTTP/HTTPS identifier under `core/services/` using
-  Python networking and TLS libraries; extend orchestration alongside SSH.
+- Done: independent async HTTP/HTTPS identifier using Python networking and TLS
+  libraries. Next: extend orchestration alongside SSH.
 - Extend structured observations and configuration while preserving older reports
   and queued jobs. Review schema/version compatibility before changing fields.
 - Carry explicit options through CLI, API validation, and workers; persist through
