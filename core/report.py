@@ -31,6 +31,15 @@ class ServiceObservation:
 
 
 @dataclass(frozen=True)
+class HTTPServiceObservation(ServiceObservation):
+    """HTTP-specific evidence, including failures before protocol recognition."""
+
+    http_status: int | None = None
+    http_location: str | None = None
+    tls_established: bool | None = None
+
+
+@dataclass(frozen=True)
 class ScanConfiguration:
     ports: tuple[int, ...]
     allowed_targets: tuple[str, ...]
@@ -39,6 +48,8 @@ class ScanConfiguration:
     rate_limit: float
 
     service_ports: tuple[int, ...] | None = None
+    http_ports: tuple[int, ...] | None = None
+    https_ports: tuple[int, ...] | None = None
 
     def to_dict(self) -> dict[str, object]:
         """Return JSON-compatible configuration suitable for a JSON column."""
@@ -48,6 +59,11 @@ class ScanConfiguration:
                 if self.service_ports is not None
                 else {}
             ),
+            **{
+                name: list(value)
+                for name in ("http_ports", "https_ports")
+                if (value := getattr(self, name)) is not None
+            },
             "ports": list(self.ports),
             "allowed_targets": list(self.allowed_targets),
             "timeout": self.timeout,

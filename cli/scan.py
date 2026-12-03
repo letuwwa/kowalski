@@ -73,6 +73,12 @@ def scan(
             "--service-ports", help="SSH identification ports; use none to disable."
         ),
     ] = "22",
+    http_ports: Annotated[
+        str, typer.Option(help="HTTP HEAD ports; none disables.")
+    ] = "80,8080",
+    https_ports: Annotated[
+        str, typer.Option(help="HTTPS HEAD ports; none disables.")
+    ] = "443,8443",
     no_color: Annotated[
         bool, typer.Option("--no-color", help="Disable colored output.")
     ] = False,
@@ -80,6 +86,8 @@ def scan(
     """Scan selected TCP ports on an authorized IPv4 address or hostname."""
     selected_ports = parse_ports(ports)
     identification_ports = [] if service_ports == "none" else parse_ports(service_ports)
+    selected_http = [] if http_ports == "none" else parse_ports(http_ports)
+    selected_https = [] if https_ports == "none" else parse_ports(https_ports)
     try:
         scanner = TCPPortScanner(
             timeout=timeout, concurrency=concurrency, rate_limit=rate_limit
@@ -90,6 +98,8 @@ def scan(
                 selected_ports,
                 allowed_targets=allowed_targets,
                 service_ports=identification_ports,
+                http_ports=selected_http,
+                https_ports=selected_https,
             )
         )
     except ValueError as error:
@@ -127,12 +137,14 @@ def scan(
 
     if report.services:
         table = Table(title="Service identification (advertised evidence)")
+        web_evidence = any(hasattr(row, "http_status") for row in report.services)
         for column in (
             "IP address",
             "Port",
             "Status",
             "Protocol",
             "Advertised software",
+            *(("HTTP status", "Redirect (not followed)") if web_evidence else ()),
             "Error",
         ):
             table.add_column(column)
@@ -143,6 +155,14 @@ def scan(
                 Text(row.status),
                 Text(row.protocol or "unknown"),
                 Text(row.advertised_software or ""),
+                *(
+                    (
+                        str(getattr(row, "http_status", None) or ""),
+                        Text(getattr(row, "http_location", None) or ""),
+                    )
+                    if web_evidence
+                    else ()
+                ),
                 Text(row.error or ""),
             )
         console.print(table)

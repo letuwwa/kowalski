@@ -6,25 +6,14 @@ import math
 import re
 import socket
 import ssl
-from dataclasses import dataclass
 from ipaddress import IPv4Address
 
-from core.report import ServiceObservation
+from core.report import HTTPServiceObservation
 from core.targets import normalize_target
 
 MAX_HEADER_BYTES = 16 * 1024
 _STATUS_LINE = re.compile(rb"HTTP/(1\.[01]) ([1-5][0-9]{2}) [\x20-\x7e\x80-\xff]*")
 _FIELD_NAME = re.compile(rb"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
-
-
-@dataclass(frozen=True)
-class HTTPServiceObservation(ServiceObservation):
-    """HTTP evidence; not yet wired into scan reports or database reconstruction."""
-
-    http_status: int | None = None
-    http_location: str | None = None
-    # None for plaintext; True only after a verified TLS handshake completes.
-    tls_established: bool | None = None
 
 
 def _parse_headers(data: bytes) -> dict[str, object]:

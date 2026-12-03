@@ -35,6 +35,8 @@ def validate_scan(payload: object) -> tuple[str, dict[str, object]]:
         "concurrency",
         "rate_limit",
         "service_ports",
+        "http_ports",
+        "https_ports",
     }
     if set(payload) - allowed_fields:
         raise BadRequest("Unsupported scan options")
@@ -47,16 +49,31 @@ def validate_scan(payload: object) -> tuple[str, dict[str, object]]:
         raise BadRequest(f"ports must contain 1-{config['SCAN_MAX_PORTS']} integers")
     if any(type(port) is not int or not 1 <= port <= 65535 for port in ports):
         raise BadRequest("Ports must be integers between 1 and 65535")
-    service_ports = payload.get("service_ports", [22])
-    if (
-        not isinstance(service_ports, list)
-        or len(service_ports) > config["SCAN_MAX_PORTS"]
-        or any(
-            type(port) is not int or not 1 <= port <= 65535 for port in service_ports
-        )
+    options = {}
+    for name, default in (
+        ("service_ports", [22]),
+        ("http_ports", [80, 8080]),
+        ("https_ports", [443, 8443]),
     ):
-        raise BadRequest("service_ports must be a list of valid TCP ports")
-    options = {"service_ports": sorted(set(service_ports))}
+        selection = payload.get(name, default)
+        if (
+            not isinstance(selection, list)
+            or len(selection) > config["SCAN_MAX_PORTS"]
+            or any(
+                type(port) is not int or not 1 <= port <= 65535 for port in selection
+            )
+        ):
+            raise BadRequest(f"{name} must be a list of valid TCP ports")
+        options[name] = sorted(set(selection))
+    selections = [
+        set(options[name]) for name in ("service_ports", "http_ports", "https_ports")
+    ]
+    if any(
+        set(ports) & selections[i] & selections[j]
+        for i in range(3)
+        for j in range(i + 1, 3)
+    ):
+        raise BadRequest("Select only one identification protocol per scanned port")
     for name, default, maximum in (
         ("timeout", 1, config["SCAN_MAX_TIMEOUT"]),
         (
@@ -275,16 +292,30 @@ def service_changes(
     changes = []
     for address, port in sorted(before.keys() & after.keys()):
         old, new = before[(address, port)], after[(address, port)]
-        fields = ("protocol", "protocol_version", "advertised_software", "banner")
+        fields = (
+            "protocol",
+            "protocol_version",
+            "advertised_software",
+            "banner",
+            "http_status",
+            "http_location",
+            "tls_established",
+        )
         identified = old["status"] == new["status"] == "identified"
-        if (identified and any(old[key] != new[key] for key in fields)) or old[
+        if (identified and any(old.get(key) != new.get(key) for key in fields)) or old[
             "status"
         ] != new["status"]:
             changes.append(
                 {
                     "ip_address": address,
                     "port": port,
-                    "kind": "banner_changed" if identified else "inconclusive",
+                    "kind": (
+                        "http_changed"
+                        if any("http_status" in row for row in (old, new))
+                        else "banner_changed"
+                    )
+                    if identified
+                    else "inconclusive",
                     "previous": old,
                     "current": new,
                 }

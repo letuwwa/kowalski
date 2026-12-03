@@ -62,6 +62,8 @@ async def execute_scan(
             allowed_targets=[target],
             report_id=job_id,
             service_ports=config.get("service_ports", [22]),
+            http_ports=config.get("http_ports", []),
+            https_ports=config.get("https_ports", []),
         )
 
 
@@ -117,6 +119,8 @@ def work_once() -> bool:
                     "target": target,
                     "ports": config["ports"],
                     "service_ports": config.get("service_ports", [22]),
+                    "http_ports": config.get("http_ports", []),
+                    "https_ports": config.get("https_ports", []),
                     "timeout": config["timeout"],
                     "concurrency": config["concurrency"],
                     "rate_limit": config["rate_limit"],

@@ -72,6 +72,8 @@ def test_cli_passes_options_and_displays_results(monkeypatch):
         [8000, 8001, 8002],
         allowed_targets=["127.0.0.1", "127.0.0.2"],
         service_ports=[22],
+        http_ports=[80, 8080],
+        https_ports=[443, 8443],
     )
     scanner = factory.call_args.kwargs["tcp_scanner"]
     assert (scanner.timeout, scanner.concurrency, scanner.rate_limit) == (0.5, 2, 10)
