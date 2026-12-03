@@ -2,7 +2,7 @@
 
 An asynchronous Python security scanning engine for authorized assessments,
 with a Typer/Rich CLI and an optional Flask authentication backend.
-Supports scoped IPv4/hostname TCP scans, SSH banner identification, and JSON reports.
+Supports scoped IPv4/hostname TCP scans, SSH and HTTP/HTTPS identification, and JSON reports.
 
 Requires Python 3.14+ and uv. Run commands from the repository root.
 PostgreSQL and application secrets are required only for the backend.
@@ -45,6 +45,10 @@ vulnerabilities. Hostnames resolve once to at most eight IPv4 addresses per run;
 IPv6 and URLs are not implemented yet. SSH identification follows on open port 22;
 use `--service-ports 22,2222` to select ports or `--service-ports none` to disable.
 Only ports included in the TCP scan are eligible. Banners are self-reported evidence.
+HTTP HEAD probes default to ports 80/8080; HTTPS to 443/8443 with certificate
+verification. Use `--http-ports` / `--https-ports` for custom selections or `none`
+to disable. Redirects are recorded without following them. See the
+[HTTP/HTTPS guide](docs/http-service-identification.md).
 
 Reports include UUID, UTC timestamps, configuration, evidence, and summary
 counts. CLI scans run independently of the API and do not save to a database.

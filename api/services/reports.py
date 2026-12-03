@@ -8,7 +8,12 @@ from sqlalchemy.exc import IntegrityError
 
 from api.extensions import db
 from api.models import ScanRun, TCPPortResult
-from core.report import ScanConfiguration, ScanReport, ServiceObservation
+from core.report import (
+    HTTPServiceObservation,
+    ScanConfiguration,
+    ScanReport,
+    ServiceObservation,
+)
 from core.services.tcp import PortState
 from core.services.tcp import TCPPortResult as PortObservation
 
@@ -23,7 +28,12 @@ def report_from_run(run: ScanRun) -> ScanReport:
     return ScanReport(
         id=run.id,
         schema_version=run.schema_version,
-        services=[ServiceObservation(**row) for row in (run.services or [])],
+        services=[
+            (HTTPServiceObservation if "http_status" in row else ServiceObservation)(
+                **row
+            )
+            for row in (run.services or [])
+        ],
         target=run.target,
         started_at=utc(run.started_at),
         completed_at=utc(run.completed_at),
@@ -31,6 +41,10 @@ def report_from_run(run: ScanRun) -> ScanReport:
             ports=tuple(config["ports"]),
             service_ports=tuple(config["service_ports"])
             if "service_ports" in config
+            else None,
+            http_ports=tuple(config["http_ports"]) if "http_ports" in config else None,
+            https_ports=tuple(config["https_ports"])
+            if "https_ports" in config
             else None,
             allowed_targets=tuple(config["allowed_targets"]),
             timeout=config["timeout"],

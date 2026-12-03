@@ -28,6 +28,9 @@ export type ServiceResult = {
   confidence?: string | null;
   error?: string | null;
   evidence_base64?: string;
+  http_status?: number | null;
+  http_location?: string | null;
+  tls_established?: boolean | null;
 };
 export type ScanReport = {
   id?: string;
@@ -45,6 +48,8 @@ export type ScanSubmission = {
   timeout: number;
   concurrency: number;
   rate_limit: number;
+  http_ports?: number[];
+  https_ports?: number[];
 };
 
 export function submitScan(
@@ -89,7 +94,11 @@ export function serviceLabel(service?: ServiceResult): string {
   if (!service) return 'Not checked';
   if (service.status !== 'identified')
     return `Not identified (${service.status})`;
-  return [service.protocol?.toUpperCase(), service.advertised_software]
+  return [
+    service.protocol?.toUpperCase(),
+    service.http_status,
+    service.advertised_software,
+  ]
     .filter(Boolean)
     .join(' · ');
 }

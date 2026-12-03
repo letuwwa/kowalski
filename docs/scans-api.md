@@ -19,7 +19,9 @@ The submitted IP defines the scan scope. No destinations need to be configured
 in the environment. TCP accepts IPv4 addresses and hostnames; URLs and IPv6 are
 not supported. Hostnames are normalized to lowercase ASCII/IDNA without a final dot.
 Unicode names that cannot round-trip without changing names require ASCII punycode.
-Optional options: `timeout`, `concurrency`, `rate_limit`, `service_ports` (default `[22]`, empty list disables), and `scanners: ["tcp"]`.
+Optional options: `timeout`, `concurrency`, `rate_limit`, `service_ports` (default `[22]`, empty list disables), `http_ports` (default `[80,8080]`), `https_ports` (default `[443,8443]`), and `scanners: ["tcp"]`.
+Empty web lists disable probes. Only selected open TCP ports are eligible.
+A scanned port cannot select multiple identification protocols.
 
 The worker resolves DNS A records once at execution (5-second deadline), then
 scans the fixed IPv4 set sequentially with bounded per-port concurrency and rate.
@@ -27,13 +29,17 @@ More than 8 distinct IPs fails the job rather than silently truncating results.
 DNS failures mark jobs failed without fabricating port states. A records come
 from the configured DNS resolver, not OS hosts files or mDNS.
 
-New reports use schema version 3 with a `services` observation list: `target` preserves the normalized requested
+Reports configured for web identification use schema version 4; without web
+selections they use version 3 with a `services` observation list: `target` preserves the normalized requested
 name; `resolved_ips` lists scanned destinations; each TCP result's `target` is
 its actual IP. Counts summarize IP/port checks. Existing IPv4 reports retain their
 stored schema version and remain readable. Apply migrations through `a62b9d7140ec` before
 starting the updated API/worker. Older migrations backfill result IPs; downgrade
 refuses to discard hostname, multi-address, or collected service evidence.
-See [SSH identification](service-identification.md) for observation fields and limits.
+See [SSH identification](service-identification.md) and [HTTP/HTTPS identification](http-service-identification.md)
+for fields and limits. Web evidence uses existing JSON columns; no new migration
+is needed. Old queued jobs missing web options keep web probes disabled.
+HTTP history differences use `http_changed`; failed probes remain inconclusive.
 
 ## Run
 

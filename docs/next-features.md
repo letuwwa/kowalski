@@ -27,10 +27,20 @@ Discuss additional protocols and active probes before adding them.
   and a paginated past-scans list with target/status/date filters. The dark
   workspace has separate Overview, Scans, Target history, Profile, and report
   details views. History is newest first; comparisons remain chronological.
-- Possible follow-ups: automated browser regression tests and frontend CI.
-  Discuss scope before implementing them.
+- Deferred for now: frontend CI. Browser regression tests remain a possible
+  follow-up; discuss scope before implementing them.
 - Clearly distinguish unknown states and unscanned ports; show API validation
   errors and loading/empty states.
 - Keep the UI small; defer advanced dashboards, scheduling, and extra workflows.
+
+## 4. HTTP/HTTPS service identification
+
+Implemented: HTTP/HTTPS HEAD identification across engine orchestration, CLI/API,
+workers, stored reports, chronological history comparisons, and frontend controls
+and evidence views. TLS verification remains enabled; redirects are never followed.
+See the [feature guide](http-service-identification.md) for configuration and limits.
+
+A possible next milestone is HTTP security-header observations. Discuss scope
+before adding vulnerability checks, certificate assessment, or more active probes.
 
 Current backend usage is documented in [scan API](scans-api.md).
