@@ -1,112 +1,103 @@
 # HTTP/HTTPS service identification
 
-Status: a standalone identifier is implemented in `core/services/http.py`.
-It is not connected to ScannerService, CLI, API jobs, persistence, history, or the
-frontend yet. Normal scans still identify SSH only. Frontend CI remains deferred.
+HTTP/HTTPS identification is integrated into core orchestration, CLI, API jobs,
+saved reports, history, and the React scan workspace. It identifies web protocols
+from response evidence; it does not perform vulnerability checks.
 
-## Standalone identifier
+## Selecting probes
 
-Call `identify_http(ip_address, port, target=..., allowed_targets=(...),
-timeout=..., tls=False)` from async code. It sends one HEAD request to the scoped
-numeric IPv4 destination. Set `tls=True` for HTTPS. It performs no DNS resolution,
-redirect following, retry, credential submission, or body processing.
+New CLI/API scans default to SSH on 22, HTTP on 80/8080, and HTTPS on 443/8443.
+Only ports included in the TCP selection and observed as open are probed. Set
+`http_ports` / `https_ports` to alternate port lists or `[]` to disable. SSH keeps
+its existing `service_ports` option. A scanned port cannot select multiple probe
+protocols. Selecting probe ports never adds ports to the TCP scan.
 
-It returns `HTTPServiceObservation`, a frozen extension of `ServiceObservation`,
-with the existing identification fields plus `http_status`, `http_location`, and
-`tls_established`. Its inherited `to_dict()` includes these fields. This result is
-not yet supported by the database reconstruction adapter; report integration and
-schema compatibility are a separate next step.
+```bash
+uv run python -m cli.scan 127.0.0.1 --allow-target 127.0.0.1 --ports 8000,8443 --http-ports 8000 --https-ports 8443
+# Disable web probes:
+uv run python -m cli.scan 127.0.0.1 --allow-target 127.0.0.1 --ports 80 --http-ports none --https-ports none
+```
 
-The implementation enforces a 16 KiB response-header cap and one overall timeout
-for connection, TLS handshake, request, and response. Closing a connection has a
-separate bounded cleanup allowance of 0.2 seconds. Exact received header bytes,
-or partial evidence on failure, are base64 encoded. Bytes after the first header
-block are discarded. HTTP/1.0 and HTTP/1.1 final responses are supported; provisional
-1xx responses and obsolete folded headers are conservatively left unidentified.
+Example API request:
 
-TLS uses system certificate trust and verifies the original target identity.
-An optional `ssl_context` can supply private CA trust, but must retain certificate
-and hostname verification. `tls_established` is null for plaintext, false before
-a verified TLS connection, and true after one (even if HTTP later fails).
+```json
+{"target":"web.example.com","ports":[8000,8443],"http_ports":[8000],"https_ports":[8443]}
+```
 
-Each call makes at most one connection and closes it on completion or cancellation.
-The caller must bound concurrency/rate across calls and select already-open ports;
-those orchestration responsibilities are not part of this standalone function.
+In the frontend, expand **Advanced settings** to edit HTTP and HTTPS identification
+ports. Empty fields disable those probes. SSH uses the backend default. Results
+show protocol, HTTP status, and advertised server; **Report details** adds redirect
+location (plain text, not followed), verified TLS outcome, and raw evidence.
+Target history highlights changes to status, server, protocol, or redirect location.
+Absent observations and probe failures are not proof that a service disappeared.
 
-Tests use loopback HTTP/TLS servers. TLS fixtures generate disposable certificates
-with `openssl`; those TLS tests skip if it is unavailable. Run:
-`uv run pytest tests/core/test_http_identification.py`.
+## Network behavior and limits
 
-## Purpose
+- TCP scanning runs first. Probes reuse the resolved IPv4 snapshot and recheck
+  destination scope; they never resolve the hostname again.
+- Send one `HEAD / HTTP/1.1` request with the normalized original target in `Host`
+  (including non-default ports). No GET fallback, credentials, automatic retries,
+  redirects, page downloads, or discovered-target scanning.
+- HTTPS establishes TLS using system trust and original-target identity checking.
+  Hostnames use SNI; IP targets require a certificate valid for that IP. No insecure
+  retry. Self-signed/untrusted certificates produce an error, even if TCP is open.
+- One overall TCP-configured timeout covers connection, handshake, request, and
+  response, followed by at most 0.2 seconds of close cleanup. Probes run sequentially
+  with the configured connection rate limit. API job deadlines still apply.
+- Read at most 16 KiB of response headers, accepting complete HTTP/1.0 or HTTP/1.1
+  final responses. Fragmented headers are supported. Malformed, oversized,
+  incomplete, provisional 1xx, and obsolete folded headers remain unidentified.
+  Any bytes received after the first complete header block are discarded.
+- Expected failures return `unidentified`, `timeout`, or `error`; cancellation
+  propagates and closes resources. Probe failure never rewrites TCP state.
 
-An open TCP port proves that a connection was accepted. It does not prove that
-HTTP is running, even on port 80 or 443. The next milestone will recognize web
-services from an actual HTTP response and retain the evidence in scan reports.
-This helps inventory web-facing services before later security checks.
+A valid 404 or 405 still identifies HTTP. A `Server` header is optional and
+self-reported; it can describe a proxy rather than the origin. High confidence
+refers to protocol syntax, not verified software/version identity. An IP-only
+request can reach a default virtual host. HTTP/2-only services are outside this
+milestone. TLS success is not a complete certificate or TLS security assessment.
 
-## Intended scan integration
+## Reports and compatibility
 
-1. Run the existing TCP scan first. Probe only explicitly selected ports observed
-   as open, using the same resolved IPv4 snapshot and rechecking destination scope.
-2. Send one `HEAD / HTTP/1.1` request. HEAD asks for response metadata without a
-   response body. Include the original normalized target in `Host`, with the port
-   when non-default, so hostname-based virtual hosts receive the correct request.
-3. For HTTPS, establish TLS first, using the original hostname for server-name
-   indication (SNI) and certificate identity verification, while connecting to the
-   pinned IP. Keep certificate verification enabled; no insecure retry.
-4. Parse a complete, valid HTTP/1.0 or HTTP/1.1 response header block. Collect
-   status, optional advertised `Server`, optional redirect `Location`, protocol,
-   and bounded raw response evidence. Record successful TLS establishment when
-   applicable. A valid 404 or 405 still identifies HTTP.
-5. Record redirect destinations without following them. Do not fetch page bodies,
-   retry with GET, send credentials, or probe additional discovered destinations.
+`HTTPServiceObservation` lives in `core/report.py`, extending `ServiceObservation`
+with `http_status`, `http_location`, and `tls_established`. The latter is null for
+plaintext, false before verified TLS establishment, and true afterward, even if
+HTTP identification subsequently fails. Bounded exact/partial header evidence is
+base64 encoded. JSON preserves untrusted bytes without interpreting terminal codes.
 
-Suggested defaults are HTTP on 80/8080 and HTTPS on 443/8443, intersected with the
-user's TCP port selection. Allow alternate ports and disabling each probe type.
-Before integration, settle option names, overlapping SSH/HTTP/HTTPS selections,
-exact limits, and how the frontend exposes these options. Do not silently guess a
-protocol from a port number or add ports to a scan.
+Reports with web probe selections use schema version 4. Reports with no web probe
+selections retain version 3. Existing stored schemas and SSH payloads round-trip
+unchanged. HTTP observations and selection options use existing JSON columns:
+no new database migration is required. Keep existing migrations applied through
+`a62b9d7140ec`. Jobs queued without web options retain disabled web probes.
 
-## Reliability and evidence
+History compares matching IP/port observations. HTTP metadata changes between
+identified responses use `http_changed`; failures use `inconclusive`. Missing
+observations never imply closure or removal. Different configurations may change
+which evidence is available.
 
-Use one overall timeout per probe covering connection, TLS, request, and response;
-bound received bytes and probe concurrency, respect the connection rate limit,
-and close resources on success, failure, and cancellation. The standalone header
-cap is 16 KiB. Preserve partial evidence on timeout or malformed responses.
+## Development and verification
 
-Protocol recognition can have high confidence when supported by a valid response.
-The `Server` header is optional, self-reported, and may describe a proxy. It is not
-proof of product identity, version, or vulnerability. A timeout, malformed reply,
-HEAD incompatibility, or rejected certificate leaves identification inconclusive;
-none changes the earlier TCP observation to closed. An IP-only scan may see a
-default virtual host. HTTP/2-only services are outside this initial milestone.
+The standalone `identify_http(ip_address, port, target=..., allowed_targets=(...),
+timeout=..., tls=False)` remains independently usable. Its optional verified
+`ssl_context` permits private CA trust for direct core callers; it is not exposed
+as an API option. Standalone callers manage their own rate/concurrency limits.
 
-Certificate verification failure is a probe error, not a complete TLS assessment.
-Certificate inventory, expiry checks, security headers, cookies, technology
-fingerprinting, and CVE matching remain separate future features.
+Tests use loopback services and controlled DNS, covering parsing, bounds, trust,
+SNI/Host, cancellation, orchestration, worker execution, persistence, legacy jobs,
+and history. TLS fixtures generate disposable certificates with `openssl` and
+skip those TLS tests if it is unavailable.
 
-## Implementation plan for a later session
+```bash
+uv run pytest tests/core/test_http_identification.py tests/core/test_http_orchestration.py tests/api/test_http_scans.py
+npm --prefix frontend test
+```
 
-- Done: independent async HTTP/HTTPS identifier using Python networking and TLS
-  libraries. Next: extend orchestration alongside SSH.
-- Extend structured observations and configuration while preserving older reports
-  and queued jobs. Review schema/version compatibility before changing fields.
-- Carry explicit options through CLI, API validation, and workers; persist through
-  the existing report adapter. Review whether a migration is actually necessary.
-- Present protocol/status/evidence in existing results and report details. Extend
-  history comparisons for HTTP metadata without treating absent evidence as
-  service removal or making vulnerability claims.
-- Test with local HTTP and TLS fixtures: fragmented/malformed/oversized headers,
-  redirects without follow-up connections, missing Server, valid error statuses,
-  trusted/untrusted certificates, SNI/Host, pinned IPs, scope rejection, timeouts,
-  cancellation cleanup, persistence, legacy reports, and history differences.
+Next possible milestone: HTTP security-header observations. Certificate inventory,
+expiry analysis, cookies, technology fingerprinting, and CVE matching remain future
+work. This feature teaches HEAD semantics, virtual hosting, TLS trust/SNI, DNS
+pinning, bounded asynchronous I/O, and evidence-based protocol identification.
 
-## Concepts to learn
-
-HTTP request/response syntax and HEAD semantics; virtual hosting and Host headers;
-TLS handshakes, certificate trust and SNI; DNS pinning; bounded asynchronous I/O;
-and the difference between observed protocol evidence and inferred software identity.
-
-References: [HTTP/1.1 message syntax](https://www.rfc-editor.org/rfc/rfc9112.html),
+References: [HTTP/1.1 syntax](https://www.rfc-editor.org/rfc/rfc9112.html),
 [HEAD semantics](https://www.rfc-editor.org/rfc/rfc9110.html#section-9.3.2), and
 [Python TLS verification](https://docs.python.org/3/library/ssl.html#ssl.create_default_context).

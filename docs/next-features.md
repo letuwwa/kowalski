@@ -35,11 +35,12 @@ Discuss additional protocols and active probes before adding them.
 
 ## 4. HTTP/HTTPS service identification
 
-Standalone HTTP/HTTPS identifier implemented: bounded HEAD requests, response
-metadata and raw evidence, verified TLS, no redirects or vulnerability claims.
-It is not connected to normal scans yet. Next: integrate with orchestration,
-configuration, reports, CLI/API, and history in a separate milestone.
-See the [feature plan](http-service-identification.md) for behavior, limitations,
-implementation steps, and decisions to settle before coding.
+Implemented: HTTP/HTTPS HEAD identification across engine orchestration, CLI/API,
+workers, stored reports, chronological history comparisons, and frontend controls
+and evidence views. TLS verification remains enabled; redirects are never followed.
+See the [feature guide](http-service-identification.md) for configuration and limits.
+
+A possible next milestone is HTTP security-header observations. Discuss scope
+before adding vulnerability checks, certificate assessment, or more active probes.
 
 Current backend usage is documented in [scan API](scans-api.md).

@@ -58,7 +58,9 @@ Hostname support is implemented: preserve the normalized requested name and
 each resolved IP. History compares matching IP/port pairs and reports DNS address
 changes separately. Existing IPv4 rows are backfilled by migration `35ae702d91c4`.
 
-SSH banner observations are stored with reports and compared across runs. The
+SSH banners and HTTP/HTTPS response observations are stored with reports and
+compared across runs. HTTP status, advertised server, and redirect changes are
+evidence changes, not vulnerability claims. The
 [React frontend](../frontend/README.md) supports registration, sign-in, profile,
 scan submission, status/results, and a paginated past-scans list. Its target-history
 page uses `/scans/history?order=desc` to show consecutive differences, baseline runs,

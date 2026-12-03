@@ -38,7 +38,11 @@ Open **Scans** in the navbar or `/scans`. Enter one authorized IPv4 address or
 hostname. Ports start empty: choose a web, remote-access, or common TCP preset,
 or enter custom ports and ranges such as `22,80,8000-8010` (at most 1024 ports).
 Collapsed advanced settings explain timeout, concurrency, and rate limit.
-SSH identification uses the backend default, with no separate control.
+SSH identification uses the backend default, with no separate control. Advanced
+settings include HTTP ports (80/8080) and HTTPS ports (443/8443); edit for alternate
+ports or clear a field to disable that probe. Only selected open TCP ports are
+probed. HTTPS verifies certificates; redirects are recorded without following.
+Select only one identification protocol per scanned port.
 
 Apply migrations and run the API worker alongside Flask:
 
@@ -69,7 +73,7 @@ Filters apply server-side and persist in the URL. Calendar dates use your browse
 local timezone and include the entire end date. Changing filters resets pagination.
 
 Results are sorted numerically by port, then IP address. **Report details** opens
-`/scans/<id>/report`, with timestamps, connection evidence, SSH banners, confidence,
+`/scans/<id>/report`, with timestamps, connection evidence, SSH banners, HTTP status/server/redirect and verified TLS outcome, confidence,
 received bytes (control bytes escaped), and scan configuration.
 
 ### Target history
@@ -77,7 +81,7 @@ received bytes (control bytes escaped), and scan configuration.
 Open **Target history** or follow **View target history** from a completed scan.
 The separate `/history?target=<target>` page shows all completed runs, newest first,
 with changed runs highlighted. Expand a run to see differences from its older
-chronological predecessor: TCP states, SSH evidence, address coverage, and ports
+chronological predecessor: TCP states, SSH and HTTP/HTTPS evidence, address coverage, and ports
 observed in only one run. The oldest run is the baseline. Unknown and missing
 observations are never treated as proof of closure or vulnerability removal.
 
