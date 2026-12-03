@@ -129,3 +129,33 @@ test('banner-only comment changes remain visible and failed identification is no
 test('matching observations have no invented differences', () => {
   assert.deepEqual(historyDifferences(item()), []);
 });
+
+test('redirect-only HTTP differences show both destinations, not an unchanged status line', () => {
+  const previous = {
+    status: 'identified',
+    protocol: 'http',
+    http_status: 302,
+    banner: 'HTTP/1.1 302 Found',
+    advertised_software: 'Local/1',
+    tls_established: null,
+    http_location: 'https://first.test/',
+  };
+  const current = { ...previous, http_location: 'https://second.test/' };
+  const [row] = historyDifferences(
+    item({
+      service_changes: [
+        {
+          ip_address: '127.0.0.1',
+          port: 80,
+          previous,
+          current,
+          kind: 'http_changed',
+        },
+      ],
+    }),
+  );
+  assert.equal(row.observation, 'HTTP evidence');
+  assert.match(row.previous, /first.test/);
+  assert.match(row.current, /second.test/);
+  assert.match(row.meaning, /HTTP response evidence changed/);
+});

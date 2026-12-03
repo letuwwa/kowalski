@@ -120,7 +120,7 @@ export function ScanForm({ onCreated }: { onCreated: (job: ScanJob) => void }) {
                 aria-describedby="timeout-hint"
               />
               <small id="timeout-hint">
-                Time allowed per connection or SSH probe. Greater than 0, at
+                Time allowed per connection or service probe. Greater than 0, at
                 most 5.
               </small>
             </div>
@@ -161,11 +161,38 @@ export function ScanForm({ onCreated }: { onCreated: (job: ScanJob) => void }) {
                 100.
               </small>
             </div>
+            <div className="field">
+              <label htmlFor="http_ports">HTTP identification ports</label>
+              <input
+                id="http_ports"
+                name="http_ports"
+                defaultValue="80,8080"
+                aria-describedby="http-ports-hint"
+              />
+              <small id="http-ports-hint">
+                Send one HEAD request on these ports when scanned and open.
+                Leave empty to disable.
+              </small>
+            </div>
+            <div className="field">
+              <label htmlFor="https_ports">HTTPS identification ports</label>
+              <input
+                id="https_ports"
+                name="https_ports"
+                defaultValue="443,8443"
+                aria-describedby="https-ports-hint"
+              />
+              <small id="https-ports-hint">
+                Uses verified TLS. Custom ports and ranges are accepted; leave
+                empty to disable.
+              </small>
+            </div>
           </div>
         </details>
         <small>
           SSH identification uses the backend default: open port 22, when
-          included in your TCP scan.
+          included in your TCP scan. Web probes use the ports in advanced
+          settings. Redirects are recorded without being followed.
         </small>
         {error && (
           <p className="error" role="alert">

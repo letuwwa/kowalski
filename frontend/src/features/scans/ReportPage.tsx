@@ -103,6 +103,34 @@ export function ReportPage() {
                         <dd>{row.confidence ?? 'Not assigned'}</dd>
                       </div>
                     </dl>
+                    {'http_status' in row && (
+                      <dl className="run-meta">
+                        <div>
+                          <dt>HTTP status</dt>
+                          <dd>{row.http_status ?? 'Not received'}</dd>
+                        </div>
+                        <div>
+                          <dt>Advertised server</dt>
+                          <dd>{row.advertised_software ?? 'Not advertised'}</dd>
+                        </div>
+                        <div>
+                          <dt>Verified TLS established</dt>
+                          <dd>
+                            {row.tls_established === null
+                              ? 'Plain HTTP'
+                              : row.tls_established
+                                ? 'Yes'
+                                : 'No'}
+                          </dd>
+                        </div>
+                      </dl>
+                    )}
+                    {row.http_location && (
+                      <p className="scan-note">
+                        Redirect (not followed):{' '}
+                        <span className="mono">{row.http_location}</span>
+                      </p>
+                    )}
                     {row.banner && <pre>{row.banner}</pre>}
                     {row.error && <p>{row.error}</p>}
                     <details>
